@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CineCritique • Diário & Avaliação de Filmes</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fontes Google: Inter e Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Ícones Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        cine: {
+                            bg: '#14181c',
+                            surface: '#1f242b',
+                            surfaceHover: '#272e37',
+                            border: '#2c3440',
+                            muted: '#9ab',
+                            text: '#e1e8ed',
+                            green: '#00e054',
+                            orange: '#ff8000',
+                            blue: '#40bcf4',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Estilos customizados para barra de rolagem e interações finas */
+        body {
+            background-color: #14181c;
+            color: #e1e8ed;
+            overflow-x: hidden;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #14181c;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2c3440;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #445566;
+        }
+
+        /* Proporção exata de pôster 2:3 */
+        .poster-aspect {
+            aspect-ratio: 2 / 3;
+        }
+
+        /* Animação suave de entrada dos modais */
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.96) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-modal {
+            animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Efeito de hover estilo Letterboxd nos pôsteres */
+        .movie-card:hover .poster-ring {
+            box-shadow: 0 0 0 2px #00e054;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-cine-green selection:text-cine-bg">
+
+    <!-- ==================== NAVBAR ==================== -->
+    <header class="sticky top-0 z-30 bg-[#14181c]/90 backdrop-blur-md border-b border-cine-border">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <!-- Logo -->
+            <div class="flex items-center gap-2.5 cursor-pointer" onclick="resetFilters()">
+                <div class="flex items-center gap-1">
+                    <span class="w-3.5 h-3.5 rounded-full bg-cine-orange inline-block"></span>
+                    <span class="w-3.5 h-3.5 rounded-full bg-cine-green inline-block"></span>
+                    <span class="w-3.5 h-3.5 rounded-full bg-cine-blue inline-block"></span>
+                </div>
+                <span class="font-display font-extrabold text-xl tracking-tight text-white">
+                    Cine<span class="text-cine-green">Critique</span>
+                </span>
+            </div>
+
+            <!-- Ações do Cabeçalho -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Indicador de Conexão (Nuvem ou Local) -->
+                <div id="syncStatusBadge" onclick="openFirebaseHelpModal()" title="Clique para ver como conectar seu banco de dados na nuvem" class="cursor-pointer flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cine-surface/80 hover:bg-cine-surfaceHover border border-cine-border text-xs font-medium text-cine-muted transition">
+                    <span id="syncDot" class="w-2 h-2 rounded-full bg-cine-orange animate-pulse"></span>
+                    <span id="syncText" class="hidden sm:inline text-cine-text">Modo Local</span>
+                </div>
+
+                <!-- Menu de Dados (Exportar/Importar/Resetar) -->
+                <div class="relative" id="dataMenuContainer">
+                    <button onclick="toggleDataMenu()" title="Gerenciar Dados (JSON)" class="p-2.5 rounded-lg bg-cine-surface hover:bg-cine-surfaceHover border border-cine-border text-cine-muted hover:text-white transition flex items-center gap-1.5 text-sm font-medium">
+                        <i data-lucide="database" class="w-4 h-4"></i>
+                        <span class="hidden md:inline">Dados</span>
+                    </button>
+                    <div id="dataDropdown" class="hidden absolute right-0 mt-2 w-56 bg-cine-surface border border-cine-border rounded-xl shadow-2xl py-1.5 z-50 text-sm">
+                        <button onclick="exportData()" class="w-full px-4 py-2.5 text-left hover:bg-cine-surfaceHover flex items-center gap-2.5 text-cine-text">
+                            <i data-lucide="download" class="w-4 h-4 text-cine-blue"></i> Exportar Backup (.json)
+                        </button>
+                        <label class="w-full px-4 py-2.5 text-left hover:bg-cine-surfaceHover flex items-center gap-2.5 text-cine-text cursor-pointer">
+                            <i data-lucide="upload" class="w-4 h-4 text-cine-green"></i> Importar Backup (.json)
+                            <input type="file" accept=".json" onchange="importData(event)" class="hidden">
+                        </label>
+                        <div class="border-t border-cine-border my-1"></div>
+                        <button onclick="restoreExamples()" class="w-full px-4 py-2.5 text-left hover:bg-cine-surfaceHover flex items-center gap-2.5 text-cine-orange">
+                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Restaurar Exemplos
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Botão Principal: Avaliar Filme -->
+                <button onclick="openFormModal()" class="px-4 py-2.5 rounded-lg bg-cine-green hover:bg-[#00c74a] text-[#14181c] font-bold text-sm flex items-center gap-2 shadow-lg shadow-cine-green/10 transition transform active:scale-95">
+                    <i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i>
+                    <span>Avaliar Filme</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== CONTEÚDO PRINCIPAL ==================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- BARRA DE ESTATÍSTICAS -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" aria-label="Estatísticas">
+            <div class="bg-cine-surface border border-cine-border rounded-xl p-4 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-cine-muted">Filmes Avaliados</p>
+                    <p id="statTotal" class="text-2xl sm:text-3xl font-display font-extrabold text-white mt-1">0</p>
+                </div>
+                <div class="w-10 h-10 rounded-lg bg-cine-bg border border-cine-border flex items-center justify-center text-cine-blue">
+                    <i data-lucide="film" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <div class="bg-cine-surface border border-cine-border rounded-xl p-4 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-cine-muted">Média Geral</p>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <p id="statAvgGeneral" class="text-2xl sm:text-3xl font-display font-extrabold text-cine-orange">0.0</p>
+                        <span class="text-xs text-cine-muted">/ 5.0</span>
+                    </div>
+                </div>
+                <div class="w-10 h-10 rounded-lg bg-cine-bg border border-cine-border flex items-center justify-center text-cine-orange">
+                    <i data-lucide="star" class="w-5 h-5 fill-current"></i>
+                </div>
+            </div>
+
+            <div class="bg-cine-surface border border-cine-border rounded-xl p-4 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-cine-muted">Média no Gênero</p>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <p id="statAvgGenre" class="text-2xl sm:text-3xl font-display font-extrabold text-cine-green">0.0</p>
+                        <span class="text-xs text-cine-muted">/ 5.0</span>
+                    </div>
+                </div>
+                <div class="w-10 h-10 rounded-lg bg-cine-bg border border-cine-border flex items-center justify-center text-cine-green">
+                    <i data-lucide="award" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <div class="bg-cine-surface border border-cine-border rounded-xl p-4 flex items-center justify-between">
+                <div class="min-w-0 pr-2">
+                    <p class="text-xs font-medium uppercase tracking-wider text-cine-muted">Gênero Favorito</p>
+                    <p id="statFavGenre" class="text-lg sm:text-xl font-display font-bold text-white truncate mt-1.5">—</p>
+                </div>
+                <div class="w-10 h-10 rounded-lg bg-cine-bg border border-cine-border flex-shrink-0 flex items-center justify-center text-pink-500">
+                    <i data-lucide="heart" class="w-5 h-5 fill-current"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- LEGENDA EXPLICATIVA DAS DUAS NOTAS -->
+        <div class="bg-cine-surface/60 border border-cine-border rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-cine-muted">
+            <div class="flex flex-wrap items-center gap-4">
+                <span class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-cine-orange inline-block"></span>
+                    <strong class="text-cine-text">Nota Geral:</strong> Qualidade cinematográfica global (roteiro, direção, atuação).
+                </span>
+                <span class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-cine-green inline-block"></span>
+                    <strong class="text-cine-text">Nota no Gênero:</strong> Eficiência e diversão dentro da proposta do seu nicho.
+                </span>
+            </div>
+            <span id="filterCounter" class="font-medium text-cine-text whitespace-nowrap">Mostrando 0 filmes</span>
+        </div>
+
+        <!-- BARRA DE FILTROS E BUSCA -->
+        <section class="bg-cine-surface border border-cine-border rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+            <!-- Busca -->
+            <div class="relative flex-1">
+                <i data-lucide="search" class="w-4 h-4 text-cine-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="searchInput" oninput="applyFilters()" placeholder="Buscar por título ou trecho da crítica..."
+                    class="w-full bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg pl-10 pr-4 py-2.5 text-sm text-white placeholder-cine-muted outline-none transition">
+            </div>
+
+            <!-- Controles de Filtro -->
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+                <!-- Filtro de Avaliador -->
+                <select id="reviewerFilter" onchange="applyFilters()" class="flex-1 sm:w-44 bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg px-3 py-2.5 text-sm text-white outline-none cursor-pointer">
+                    <option value="ALL">Todos os avaliadores</option>
+                </select>
+
+                <!-- Filtro de Gênero -->
+                <select id="genreFilter" onchange="applyFilters()" class="flex-1 sm:w-44 bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg px-3 py-2.5 text-sm text-white outline-none cursor-pointer">
+                    <option value="ALL">Todos os Gêneros</option>
+                    <option value="Terror">Terror</option>
+                    <option value="Ficção Científica">Ficção Científica</option>
+                    <option value="Drama">Drama</option>
+                    <option value="Comédia">Comédia</option>
+                    <option value="Ação">Ação</option>
+                    <option value="Suspense">Suspense</option>
+                    <option value="Animação">Animação</option>
+                    <option value="Romance">Romance</option>
+                    <option value="Documentário">Documentário</option>
+                </select>
+
+                <!-- Ordenação -->
+                <select id="sortFilter" onchange="applyFilters()" class="flex-1 sm:w-52 bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg px-3 py-2.5 text-sm text-white outline-none cursor-pointer">
+                    <option value="recent">Mais recentes</option>
+                    <option value="general_desc">Maior Nota Geral</option>
+                    <option value="genre_desc">Maior Nota no Gênero</option>
+                    <option value="diff_desc">Maior Joia de Nicho (Gênero > Geral)</option>
+                </select>
+
+                <!-- Toggle Favoritos -->
+                <button id="favFilterBtn" onclick="toggleFavFilter()" class="px-3.5 py-2.5 rounded-lg bg-cine-bg border border-cine-border text-cine-muted hover:text-white text-sm font-medium flex items-center gap-2 transition whitespace-nowrap">
+                    <i data-lucide="heart" class="w-4 h-4"></i>
+                    <span>Favoritos</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- GRADE DE FILMES (FEED) -->
+        <section id="moviesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+            <!-- Os cards serão renderizados via JavaScript aqui -->
+        </section>
+
+        <!-- ESTADO VAZIO -->
+        <div id="emptyState" class="hidden bg-cine-surface/50 border border-dashed border-cine-border rounded-2xl p-12 text-center max-w-lg mx-auto my-8">
+            <div class="w-14 h-14 rounded-full bg-cine-surface border border-cine-border flex items-center justify-center mx-auto mb-4 text-cine-muted">
+                <i data-lucide="clapperboard" class="w-7 h-7"></i>
+            </div>
+            <h3 class="text-lg font-display font-bold text-white">Nenhum filme encontrado</h3>
+            <p class="text-sm text-cine-muted mt-1 mb-5">Tente ajustar os filtros de busca ou adicione uma nova avaliação ao seu diário.</p>
+            <button onclick="resetFilters()" class="px-4 py-2 rounded-lg bg-cine-surface hover:bg-cine-surfaceHover border border-cine-border text-sm font-medium text-white transition">
+                Limpar Filtros
+            </button>
+        </div>
+
+    </main>
+
+    <!-- ==================== MODAL 1: ADICIONAR / EDITAR AVALIAÇÃO ==================== -->
+    <div id="formModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-cine-surface border border-cine-border rounded-2xl w-full max-w-2xl shadow-2xl animate-modal my-auto overflow-hidden">
+            <!-- Cabeçalho Modal -->
+            <div class="px-5 py-4 border-b border-cine-border flex items-center justify-between bg-[#191e24]">
+                <h2 id="formModalTitle" class="font-display font-bold text-lg text-white flex items-center gap-2">
+                    <i data-lucide="film" class="w-5 h-5 text-cine-green"></i>
+                    <span>Avaliar Filme</span>
+                </h2>
+                <button onclick="closeFormModal()" class="p-1.5 rounded-lg text-cine-muted hover:text-white hover:bg-cine-surfaceHover transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Formulário -->
+            <form id="reviewForm" onsubmit="handleFormSubmit(event)" class="p-5 sm:p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+                <input type="hidden" id="movieId">
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-5">
+                    <!-- Coluna Esquerda: Pôster & Upload -->
+                    <div class="sm:col-span-4 flex flex-col items-center space-y-3">
+                        <div class="w-36 sm:w-full poster-aspect rounded-xl overflow-hidden bg-cine-bg border border-cine-border relative shadow-lg group">
+                            <img id="posterPreview" src="" alt="Prévia do Pôster" class="w-full h-full object-cover">
+                            <div id="posterPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center p-3 text-center bg-gradient-to-br from-[#232931] to-[#14181c]">
+                                <i data-lucide="image" class="w-8 h-8 text-cine-muted mb-1.5"></i>
+                                <span id="placeholderTitle" class="text-xs font-semibold text-cine-muted line-clamp-3">Pôster do Filme</span>
+                            </div>
+                        </div>
+
+                        <!-- Botão Upload Local -->
+                        <label class="w-full py-2 px-3 rounded-lg bg-cine-bg hover:bg-cine-surfaceHover border border-cine-border text-xs font-medium text-center text-cine-text cursor-pointer transition flex items-center justify-center gap-1.5">
+                            <i data-lucide="upload-cloud" class="w-4 h-4 text-cine-blue"></i>
+                            <span>Subir Imagem Local</span>
+                            <input type="file" id="posterFileInput" accept="image/*" onchange="handleImageUpload(event)" class="hidden">
+                        </label>
+                    </div>
+
+                    <!-- Coluna Direita: Campos Principais -->
+                    <div class="sm:col-span-8 space-y-4">
+                        <!-- Avaliado por -->
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-cine-muted mb-1.5">Avaliado por (seu nome ou apelido) *</label>
+                            <div class="relative">
+                                <i data-lucide="user" class="w-4 h-4 text-cine-muted absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                                <input type="text" id="movieReviewer" required placeholder="Ex: Lucas, Mariana, CinéfiloSP..."
+                                    class="w-full bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg pl-10 pr-3.5 py-2.5 text-sm text-white outline-none transition">
+                            </div>
+                        </div>
+
+                        <!-- Título -->
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-cine-muted mb-1.5">Nome do Filme *</label>
+                            <input type="text" id="movieTitle" required oninput="updatePosterPreview()" placeholder="Ex: Hereditário, Duna: Parte Dois..."
+                                class="w-full bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg px-3.5 py-2.5 text-sm text-white outline-none transition">
+                        </div>
+
+                        <!-- Ano e Gênero -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-cine-muted mb-1.5">Ano</label>
+                                <input type="number" id="movieYear" min="1888" max="2030" placeholder="2024"
+                                    class="w-full bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg px-3.5 py-2.5 text-sm text-white outline-none transition">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-cine-muted mb-1.5">Gênero Principal</label>
+                                <select id="movieGenre" class="w-full bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg px-3 py-2.5 text-sm text-white outline-none cursor-pointer">
+                                    <option value="Terror">Terror</option>
+                                    <option value="Ficção Científica">Ficção Científica</option>
+                                    <option value="Drama">Drama</option>
+                                    <option value="Comédia">Comédia</option>
+                                    <option value="Ação">Ação</option>
+                                    <option value="Suspense">Suspense</option>
+                                    <option value="Animação">Animação</option>
+                                    <option value="Romance">Romance</option>
+                                    <option value="Documentário">Documentário</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- URL do Pôster -->
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-cine-muted mb-1.5">URL do Pôster (Opcional)</label>
+                            <input type="url" id="moviePosterUrl" oninput="handleUrlInput()" placeholder="https://exemplo.com/poster.jpg"
+                                class="w-full bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg px-3.5 py-2 text-xs text-white outline-none transition">
+                        </div>
+
+                        <!-- Data e Favorito -->
+                        <div class="flex items-center justify-between gap-3 pt-1">
+                            <div class="flex-1">
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-cine-muted mb-1">Assistido em</label>
+                                <input type="date" id="movieDate" class="w-full bg-cine-bg border border-cine-border focus:border-cine-green rounded-lg px-3 py-2 text-xs text-white outline-none">
+                            </div>
+                            <div class="pt-5">
+                                <button type="button" id="favoriteToggleBtn" onclick="toggleFormFavorite()" class="px-3.5 py-2 rounded-lg bg-cine-bg border border-cine-border text-sm font-medium flex items-center gap-2 transition">
+                                    <i id="favoriteHeartIcon" data-lucide="heart" class="w-4 h-4 text-cine-muted"></i>
+                                    <span id="favoriteLabel" class="text-cine-muted">Favorito</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SEÇÃO DAS DUAS NOTAS INTERATIVAS -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                    <!-- Nota Geral -->
+                    <div class="bg-cine-bg border border-cine-border rounded-xl p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-cine-orange flex items-center gap-1.5">
+                                <i data-lucide="star" class="w-3.5 h-3.5 fill-current"></i> Nota Geral
+                            </span>
+                            <span id="generalRatingDisplay" class="text-lg font-display font-extrabold text-white">3.5</span>
+                        </div>
+                        <p class="text-[11px] text-cine-muted mb-3">Avaliação técnica e artística como obra de cinema.</p>
+                        <!-- Seletor Interativo de Estrelas (0 a 5 com passo 0.5) -->
+                        <div id="generalStarSelector" class="flex items-center justify-between gap-1 select-none"></div>
+                    </div>
+
+                    <!-- Nota no Gênero -->
+                    <div class="bg-cine-bg border border-cine-border rounded-xl p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-cine-green flex items-center gap-1.5" title="O quão bem este filme funciona dentro do seu gênero?">
+                                <i data-lucide="award" class="w-3.5 h-3.5"></i> Nota no Gênero
+                            </span>
+                            <span id="genreRatingDisplay" class="text-lg font-display font-extrabold text-white">4.0</span>
+                        </div>
+                        <p class="text-[11px] text-cine-muted mb-3">O quão bem este filme funciona dentro do seu gênero?</p>
+                        <!-- Seletor Interativo de Estrelas (0 a 5 com passo 0.5) -->
+                        <div id="genreStarSelector" class="flex items-center justify-between gap-1 select-none"></div>
+                    </div>
+                </div>
+
+                <!-- Crítica / Resenha -->
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-cine-muted mb-1.5">Sua Crítica / Comentários</label>
+                    <textarea id="movieReview" rows="3" placeholder="Escreva o que achou do filme, por que a nota de gênero difere da nota geral..."
+                        class="w-full bg-cine-bg border border-cine-border focus:border-cine-green rounded-xl p-3.5 text-sm text-white placeholder-cine-muted outline-none transition resize-none"></textarea>
+                </div>
+
+                <!-- Botões de Ação -->
+                <div class="flex items-center justify-end gap-3 pt-2 border-t border-cine-border">
+                    <button type="button" onclick="closeFormModal()" class="px-4 py-2.5 rounded-lg bg-cine-bg hover:bg-cine-surfaceHover text-sm font-medium text-cine-muted hover:text-white transition">
+                        Cancelar
+                    </button>
+                    <button type="submit" id="submitReviewBtn" class="px-6 py-2.5 rounded-lg bg-cine-green hover:bg-[#00c74a] text-[#14181c] font-bold text-sm shadow-lg shadow-cine-green/10 transition flex items-center gap-2">
+                        <span>Salvar Avaliação</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 2: DETALHES DO FILME ==================== -->
+    <div id="detailModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-cine-surface border border-cine-border rounded-2xl w-full max-w-2xl shadow-2xl animate-modal my-auto overflow-hidden">
+            <div id="detailContent">
+                <!-- Preenchido dinamicamente -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST DE NOTIFICAÇÃO ==================== -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-cine-surface border border-cine-border text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-medium">
+            <span id="toastIcon" class="w-2.5 h-2.5 rounded-full bg-cine-green"></span>
+            <span id="toastMsg">Ação concluída!</span>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 3: GUIA RÁPIDO FIREBASE ==================== -->
+    <div id="firebaseHelpModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-cine-surface border border-cine-border rounded-2xl w-full max-w-lg shadow-2xl animate-modal my-auto overflow-hidden">
+            <div class="px-5 py-4 border-b border-cine-border flex items-center justify-between bg-[#191e24]">
+                <h3 class="font-display font-bold text-base text-white flex items-center gap-2">
+                    <i data-lucide="cloud" class="w-5 h-5 text-cine-blue"></i>
+                    <span>Sincronização na Nuvem (Firebase)</span>
+                </h3>
+                <button onclick="closeFirebaseHelpModal()" class="p-1.5 rounded-lg text-cine-muted hover:text-white hover:bg-cine-surfaceHover transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-3 text-xs text-cine-text leading-relaxed">
+                <p id="firebaseStatusSummary" class="p-3 rounded-xl bg-cine-bg border border-cine-border text-cine-muted">
+                    Verificando status da conexão...
+                </p>
+                <p class="font-semibold text-white pt-1">Como ativar o modo compartilhado gratuito:</p>
+                <ol class="list-decimal list-inside space-y-1.5 text-cine-muted">
+                    <li>Acesse <strong class="text-white">console.firebase.google.com</strong> e crie um projeto gratuito.</li>
+                    <li>No menu lateral, vá em <strong class="text-white">Criação &gt; Firestore Database</strong>, clique em <em>Criar banco de dados</em> e inicie no <strong class="text-cine-green">Modo de teste</strong>.</li>
+                    <li>Vá em <strong class="text-white">Configurações do projeto (engrenagem)</strong> &gt; role até <em>Seus aplicativos</em> &gt; clique no ícone <strong class="text-white">&lt;/&gt; (Web)</strong> e copie o objeto <code class="text-cine-blue">firebaseConfig</code>.</li>
+                    <li>Cole suas chaves no topo do <code class="text-cine-orange">&lt;script type="module"&gt;</code> deste arquivo <code class="text-white">index.html</code> e suba no GitHub!</li>
+                </ol>
+            </div>
+            <div class="px-5 py-3.5 bg-[#191e24] border-t border-cine-border flex justify-end">
+                <button onclick="closeFirebaseHelpModal()" class="px-4 py-2 rounded-lg bg-cine-green text-[#14181c] font-bold text-xs">Entendi</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT (FIREBASE CLOUD + FALLBACK LOCAL) ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =========================================================================
+        // 🔑 CREDENCIAIS DO PROJETO FIREBASE CONFIGURADAS
+        // =========================================================================
+        const USER_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyC6javej0V5QjfnEYrcZmvH4OuYFuYNgNo",
+            authDomain: "cine-critique-74e95.firebaseapp.com",
+            projectId: "cine-critique-74e95",
+            storageBucket: "cine-critique-74e95.firebasestorage.app",
+            messagingSenderId: "62926211700",
+            appId: "1:62926211700:web:f347a568cdd4a6a8a55f21",
+            measurementId: "G-1T844LLZ68"
+        };
+        // =========================================================================
+
+        // Chaves do localStorage (usadas como cache rápido e fallback)
+        const STORAGE_KEY_MOVIES = 'cinecritique_movies_v1';
+        const STORAGE_KEY_INITIALIZED = 'cinecritique_initialized_v1';
+        const STORAGE_KEY_LAST_REVIEWER = 'cinecritique_last_reviewer_v1';
+
+        // Estado Global da Aplicação
+        let movies = [];
+        let filterFavOnly = false;
+        let lastReviewerName = '';
+        let isCloudActive = false;
+        let db = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'cinecritique-shared';
+
+        let formState = {
+            generalRating: 3.5,
+            genreRating: 4.0,
+            isFavorite: false,
+            posterData: '' // Guarda URL ou DataURL comprimido
+        };
+
+        // Dados iniciais de exemplo (usados apenas na primeiríssima visita)
+        const DEFAULT_MOVIES = [
+            {
+                id: 'ex-1',
+                reviewer: 'Lucas Mendes',
+                title: 'A Morte do Demônio: A Ascensão',
+                year: 2023,
+                genre: 'Terror',
+                poster: 'https://images.unsplash.com/photo-1509248961158-e54f6934749c?auto=format&fit=crop&w=600&q=80',
+                generalRating: 3.0,
+                genreRating: 4.5,
+                review: 'Como drama familiar ou roteiro tradicional tem seus clichês, mas como filme de terror visceral e claustrofóbico entrega absolutamente tudo o que promete. Efeitos práticos absurdos e tensão constante!',
+                watchedDate: '2026-11-28',
+                isFavorite: true,
+                createdAt: 1732752000000
+            },
+            {
+                id: 'ex-2',
+                reviewer: 'Mariana Costa',
+                title: 'Duna: Parte Dois',
+                year: 2024,
+                genre: 'Ficção Científica',
+                poster: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=600&q=80',
+                generalRating: 5.0,
+                genreRating: 5.0,
+                review: 'Um marco técnico e narrativo. Denis Villeneuve constrói uma ópera espacial épica que funciona tanto como grande cinema autoral quanto como ficção científica pura de construção de mundo.',
+                watchedDate: '2026-11-15',
+                isFavorite: true,
+                createdAt: 1731628800000
+            },
+            {
+                id: 'ex-3',
+                reviewer: 'Lucas Mendes',
+                title: 'Maligno (Malignant)',
+                year: 2021,
+                genre: 'Terror',
+                poster: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80',
+                generalRating: 2.5,
+                genreRating: 4.5,
+                review: 'Atuações caricatas e diálogos propositalmente cafonas na primeira metade, mas o terceiro ato abraça o terror trash/giallo com tanta coragem e coreografia insana que se torna uma obra-prima do gênero.',
+                watchedDate: '2026-10-31',
+                isFavorite: false,
+                createdAt: 1730332800000
+            }
+        ];
+
+        // ==================== ATUALIZAÇÃO DE STATUS ====================
+        function setSyncStatus(state, customText) {
+            const dot = document.getElementById('syncDot');
+            const text = document.getElementById('syncText');
+            const summary = document.getElementById('firebaseStatusSummary');
+            if (!dot || !text) return;
+
+            if (state === 'cloud') {
+                dot.className = 'w-2 h-2 rounded-full bg-cine-green';
+                text.textContent = customText || 'Nuvem Ativa';
+                text.className = 'hidden sm:inline text-cine-green font-semibold';
+                if (summary) {
+                    summary.innerHTML = `<strong class="text-cine-green">● Conectado na nuvem em tempo real!</strong> Qualquer pessoa com o link deste site pode adicionar, editar e visualizar avaliações compartilhadas.`;
+                }
+            } else if (state === 'local') {
+                dot.className = 'w-2 h-2 rounded-full bg-cine-orange';
+                text.textContent = customText || 'Salvo Localmente';
+                text.className = 'hidden sm:inline text-cine-text';
+                if (summary) {
+                    summary.innerHTML = `<strong class="text-cine-orange">● Rodando em Modo Local:</strong> As chaves do Firebase ainda não foram preenchidas no <code class="text-white">index.html</code>. Por enquanto, os dados ficam salvos apenas neste navegador.`;
+                }
+            } else if (state === 'error') {
+                dot.className = 'w-2 h-2 rounded-full bg-red-500';
+                text.textContent = customText || 'Erro na nuvem';
+                text.className = 'hidden sm:inline text-red-400';
+                if (summary) {
+                    summary.innerHTML = `<strong class="text-red-400">● Falha ao conectar no Firebase:</strong> ${customText || 'Verifique se as regras do Firestore estão em Modo de Teste.'}`;
+                }
+            }
+        }
+
+        function getMoviesCollectionRef() {
+            return collection(db, 'movies');
+        }
+
+        // ==================== INICIALIZAÇÃO & PERSISTÊNCIA ====================
+        async function initApp() {
+            renderStarSelector('generalStarSelector', 'generalRating', '#ff8000');
+            renderStarSelector('genreStarSelector', 'genreRating', '#00e054');
+            lucide.createIcons();
+
+            // Fechar dropdown ao clicar fora
+            document.addEventListener('click', (e) => {
+                const container = document.getElementById('dataMenuContainer');
+                if (container && !container.contains(e.target)) {
+                    document.getElementById('dataDropdown').classList.add('hidden');
+                }
+            });
+
+            lastReviewerName = localStorage.getItem(STORAGE_KEY_LAST_REVIEWER) || '';
+
+            // Detecta se está no ambiente interno ou se o usuário preencheu USER_FIREBASE_CONFIG
+            let activeConfig = null;
+            if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                try {
+                    activeConfig = JSON.parse(__firebase_config);
+                } catch (e) {
+                    activeConfig = null;
+                }
+            } else if (USER_FIREBASE_CONFIG.apiKey && USER_FIREBASE_CONFIG.apiKey !== "COLE_SUA_API_KEY_AQUI") {
+                activeConfig = USER_FIREBASE_CONFIG;
+            }
+
+            if (activeConfig) {
+                await initCloudStorage(activeConfig);
+            } else {
+                loadFromLocalStorage();
+                onMoviesUpdated();
+            }
+        }
+
+        async function initCloudStorage(config) {
+            try {
+                const app = initializeApp(config);
+                db = getFirestore(app);
+
+                // Escuta em tempo real todas as avaliações compartilhadas diretamente no Firestore
+                const colRef = getMoviesCollectionRef();
+                onSnapshot(colRef, async (snapshot) => {
+                    isCloudActive = true;
+                    setSyncStatus('cloud', 'Nuvem Ativa');
+
+                    if (snapshot.empty && !localStorage.getItem(STORAGE_KEY_INITIALIZED)) {
+                        // Popula exemplos na primeira vez se o banco estiver vazio
+                        localStorage.setItem(STORAGE_KEY_INITIALIZED, 'true');
+                        for (const ex of DEFAULT_MOVIES) {
+                            await setDoc(doc(colRef, ex.id), ex);
+                        }
+                        return;
+                    }
+
+                    movies = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                    saveMoviesToLocalCache();
+                    onMoviesUpdated();
+                }, (error) => {
+                    console.error('Erro no Firestore onSnapshot:', error);
+                    isCloudActive = false;
+                    setSyncStatus('error', error.code || 'Permissão negada no Firestore');
+                    loadFromLocalStorage();
+                    onMoviesUpdated();
+                });
+
+            } catch (err) {
+                console.error('Erro ao inicializar Firebase:', err);
+                isCloudActive = false;
+                setSyncStatus('error', err.message || 'Erro na nuvem');
+                loadFromLocalStorage();
+                onMoviesUpdated();
+            }
+        }
+
+        function loadFromLocalStorage() {
+            try {
+                const alreadyInitialized = localStorage.getItem(STORAGE_KEY_INITIALIZED);
+                if (!alreadyInitialized) {
+                    movies = [...DEFAULT_MOVIES];
+                    localStorage.setItem(STORAGE_KEY_INITIALIZED, 'true');
+                    saveMoviesToLocalCache();
+                } else {
+                    const raw = localStorage.getItem(STORAGE_KEY_MOVIES);
+                    movies = raw ? JSON.parse(raw) : [];
+                }
+                if (!isCloudActive) setSyncStatus('local', 'Modo Local');
+            } catch (err) {
+                console.error('Erro ao carregar do localStorage:', err);
+                movies = [];
+            }
+        }
+
+        function saveMoviesToLocalCache() {
+            try {
+                localStorage.setItem(STORAGE_KEY_MOVIES, JSON.stringify(movies));
+                localStorage.setItem(STORAGE_KEY_INITIALIZED, 'true');
+                return true;
+            } catch (err) {
+                console.error('Erro ao salvar no localStorage:', err);
+                return false;
+            }
+        }
+
+        function saveLastReviewerName(name) {
+            lastReviewerName = name;
+            try {
+                if (name) localStorage.setItem(STORAGE_KEY_LAST_REVIEWER, name);
+            } catch (e) {}
+        }
+
+        function onMoviesUpdated() {
+            updateReviewerFilterOptions();
+            updateStats();
+            applyFilters();
+        }
+
+        // ==================== ESTATÍSTICAS E FILTRO DE AVALIADORES ====================
+        function updateStats() {
+            const totalEl = document.getElementById('statTotal');
+            const avgGenEl = document.getElementById('statAvgGeneral');
+            const avgGenreEl = document.getElementById('statAvgGenre');
+            const favGenreEl = document.getElementById('statFavGenre');
+
+            totalEl.textContent = movies.length;
+
+            if (movies.length === 0) {
+                avgGenEl.textContent = '0.0';
+                avgGenreEl.textContent = '0.0';
+                favGenreEl.textContent = '—';
+                return;
+            }
+
+            const sumGeneral = movies.reduce((acc, m) => acc + (Number(m.generalRating) || 0), 0);
+            const sumGenre = movies.reduce((acc, m) => acc + (Number(m.genreRating) || 0), 0);
+
+            avgGenEl.textContent = (sumGeneral / movies.length).toFixed(1);
+            avgGenreEl.textContent = (sumGenre / movies.length).toFixed(1);
+
+            const genreCounts = {};
+            movies.forEach(m => {
+                if (m.genre) genreCounts[m.genre] = (genreCounts[m.genre] || 0) + 1;
+            });
+            const topGenre = Object.entries(genreCounts).sort((a, b) => b[1] - a[1])[0];
+            favGenreEl.textContent = topGenre ? topGenre[0] : '—';
+        }
+
+        function updateReviewerFilterOptions() {
+            const select = document.getElementById('reviewerFilter');
+            if (!select) return;
+            const currentVal = select.value;
+
+            const reviewers = Array.from(new Set(
+                movies.map(m => (m.reviewer && m.reviewer.trim()) ? m.reviewer.trim() : 'Anônimo')
+            )).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+            select.innerHTML = `<option value="ALL">Todos os avaliadores</option>` +
+                reviewers.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+
+            if (reviewers.includes(currentVal)) {
+                select.value = currentVal;
+            } else {
+                select.value = 'ALL';
+            }
+        }
+
+        // ==================== FILTROS E BUSCA ====================
+        function toggleFavFilter() {
+            filterFavOnly = !filterFavOnly;
+            const btn = document.getElementById('favFilterBtn');
+            if (filterFavOnly) {
+                btn.classList.add('border-pink-500/60', 'text-pink-400', 'bg-pink-500/10');
+                btn.classList.remove('text-cine-muted', 'border-cine-border');
+            } else {
+                btn.classList.remove('border-pink-500/60', 'text-pink-400', 'bg-pink-500/10');
+                btn.classList.add('text-cine-muted', 'border-cine-border');
+            }
+            applyFilters();
+        }
+
+        function resetFilters() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('reviewerFilter').value = 'ALL';
+            document.getElementById('genreFilter').value = 'ALL';
+            document.getElementById('sortFilter').value = 'recent';
+            if (filterFavOnly) toggleFavFilter();
+            else applyFilters();
+        }
+
+        function applyFilters() {
+            const query = document.getElementById('searchInput').value.toLowerCase().trim();
+            const reviewer = document.getElementById('reviewerFilter').value;
+            const genre = document.getElementById('genreFilter').value;
+            const sortBy = document.getElementById('sortFilter').value;
+
+            let filtered = movies.filter(m => {
+                const revName = (m.reviewer || 'Anônimo').trim();
+                const matchesQuery = m.title.toLowerCase().includes(query) ||
+                                     revName.toLowerCase().includes(query) ||
+                                     (m.review && m.review.toLowerCase().includes(query));
+                const matchesReviewer = reviewer === 'ALL' || revName === reviewer;
+                const matchesGenre = genre === 'ALL' || m.genre === genre;
+                const matchesFav = !filterFavOnly || m.isFavorite;
+                return matchesQuery && matchesReviewer && matchesGenre && matchesFav;
+            });
+
+            // Ordenação
+            filtered.sort((a, b) => {
+                if (sortBy === 'general_desc') return b.generalRating - a.generalRating;
+                if (sortBy === 'genre_desc') return b.genreRating - a.genreRating;
+                if (sortBy === 'diff_desc') {
+                    const diffA = a.genreRating - a.generalRating;
+                    const diffB = b.genreRating - b.generalRating;
+                    return diffB - diffA;
+                }
+                // Padrão: Mais recentes
+                const dateDiff = new Date(b.watchedDate || 0) - new Date(a.watchedDate || 0);
+                if (dateDiff !== 0) return dateDiff;
+                return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+
+            renderGrid(filtered);
+        }
+
+        // ==================== RENDERIZAÇÃO DA GRADE ====================
+        function renderGrid(list) {
+            const grid = document.getElementById('moviesGrid');
+            const emptyState = document.getElementById('emptyState');
+            const counter = document.getElementById('filterCounter');
+
+            counter.textContent = `Mostrando ${list.length} ${list.length === 1 ? 'filme' : 'filmes'}`;
+
+            if (list.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                lucide.createIcons();
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            grid.innerHTML = list.map(movie => {
+                const diff = (movie.genreRating - movie.generalRating).toFixed(1);
+                const diffNum = parseFloat(diff);
+                let diffBadge = '';
+
+                if (diffNum >= 1.0) {
+                    diffBadge = `<span title="Brilha muito dentro do gênero (+${diff})" class="px-1.5 py-0.5 rounded bg-cine-green/15 text-cine-green text-[10px] font-bold">+${diff} nicho</span>`;
+                } else if (diffNum <= -1.0) {
+                    diffBadge = `<span title="Foge do padrão do gênero (${diff})" class="px-1.5 py-0.5 rounded bg-cine-orange/15 text-cine-orange text-[10px] font-bold">${diff}</span>`;
+                }
+
+                const reviewerName = (movie.reviewer && movie.reviewer.trim()) ? movie.reviewer.trim() : 'Anônimo';
+                const initials = getInitials(reviewerName);
+
+                const posterHtml = movie.poster
+                    ? `<img src="${escapeHtml(movie.poster)}" alt="${escapeHtml(movie.title)}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" class="w-full h-full object-cover transition duration-300 group-hover:scale-105">
+                       <div style="display:none" class="w-full h-full flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#252c35] to-[#14181c]">
+                           <i data-lucide="film" class="w-8 h-8 text-cine-muted mb-2"></i>
+                           <span class="text-xs font-bold text-cine-text line-clamp-3">${escapeHtml(movie.title)}</span>
+                       </div>`
+                    : `<div class="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#252c35] to-[#14181c]">
+                           <i data-lucide="film" class="w-8 h-8 text-cine-muted mb-2"></i>
+                           <span class="text-xs font-bold text-cine-text line-clamp-3">${escapeHtml(movie.title)}</span>
+                       </div>`;
+
+                return `
+                <article onclick="openDetailModal('${movie.id}')" class="movie-card group cursor-pointer flex flex-col bg-cine-surface border border-cine-border hover:border-cine-muted/50 rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-1 shadow-lg">
+                    <!-- Pôster 2:3 -->
+                    <div class="relative poster-aspect w-full bg-cine-bg overflow-hidden poster-ring transition-all">
+                        ${posterHtml}
+
+                        <!-- Tag de Gênero no topo esquerdo -->
+                        <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-md border border-white/10 text-[10px] font-semibold text-white">
+                            ${escapeHtml(movie.genre)}
+                        </span>
+
+                        <!-- Ícone Favorito no topo direito -->
+                        ${movie.isFavorite ? `
+                        <span class="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/70 backdrop-blur-md flex items-center justify-center text-pink-500 shadow">
+                            <i data-lucide="heart" class="w-3.5 h-3.5 fill-current"></i>
+                        </span>` : ''}
+                    </div>
+
+                    <!-- Informações & Duas Notas -->
+                    <div class="p-3 flex-1 flex flex-col justify-between space-y-2.5">
+                        <div>
+                            <!-- Badge do Avaliador -->
+                            <div class="flex items-center gap-1.5 mb-1.5">
+                                <span class="w-4 h-4 rounded-full bg-cine-blue/20 border border-cine-blue/40 text-cine-blue text-[9px] font-extrabold flex items-center justify-center flex-shrink-0">
+                                    ${escapeHtml(initials)}
+                                </span>
+                                <span class="text-[11px] font-medium text-cine-muted truncate" title="Avaliado por ${escapeHtml(reviewerName)}">
+                                    ${escapeHtml(reviewerName)}
+                                </span>
+                            </div>
+
+                            <div class="flex items-start justify-between gap-1">
+                                <h3 class="font-display font-bold text-sm text-white group-hover:text-cine-green transition line-clamp-1" title="${escapeHtml(movie.title)}">
+                                    ${escapeHtml(movie.title)}
+                                </h3>
+                            </div>
+                            <div class="flex items-center justify-between mt-0.5">
+                                <span class="text-xs text-cine-muted">${movie.year || '—'}</span>
+                                ${diffBadge}
+                            </div>
+                        </div>
+
+                        <!-- Comparativo Lado a Lado das Duas Notas -->
+                        <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-cine-border/80">
+                            <!-- Nota Geral -->
+                            <div class="bg-cine-bg/90 rounded-lg px-2 py-1.5 flex flex-col items-center justify-center" title="Nota Geral">
+                                <span class="text-[9px] uppercase tracking-wider text-cine-muted font-semibold">Geral</span>
+                                <div class="flex items-center gap-1 text-cine-orange font-bold text-xs sm:text-sm mt-0.5">
+                                    <i data-lucide="star" class="w-3.5 h-3.5 fill-current"></i>
+                                    <span>${Number(movie.generalRating).toFixed(1)}</span>
+                                </div>
+                            </div>
+
+                            <!-- Nota no Gênero -->
+                            <div class="bg-cine-bg/90 rounded-lg px-2 py-1.5 flex flex-col items-center justify-center" title="Nota no Gênero (${escapeHtml(movie.genre)})">
+                                <span class="text-[9px] uppercase tracking-wider text-cine-muted font-semibold">Gênero</span>
+                                <div class="flex items-center gap-1 text-cine-green font-bold text-xs sm:text-sm mt-0.5">
+                                    <i data-lucide="award" class="w-3.5 h-3.5"></i>
+                                    <span>${Number(movie.genreRating).toFixed(1)}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==================== SELETOR INTERATIVO DE ESTRELAS (0 a 5, passo 0.5) ====================
+        function renderStarSelector(containerId, stateKey, activeColor) {
+            const container = document.getElementById(containerId);
+            const currentVal = formState[stateKey];
+            let html = '';
+
+            // Botão para zerar (0.0)
+            html += `<button type="button" onclick="setRating('${stateKey}', 0)" title="Nota 0" class="text-[10px] font-bold px-1.5 py-1 rounded bg-cine-surface hover:bg-cine-surfaceHover text-cine-muted hover:text-white transition">0</button>`;
+
+            for (let i = 1; i <= 5; i++) {
+                const halfVal = i - 0.5;
+                const fullVal = i;
+                const isFull = currentVal >= fullVal;
+                const isHalf = !isFull && currentVal >= halfVal;
+
+                html += `
+                <div class="relative w-7 h-7 flex items-center justify-center cursor-pointer">
+                    <!-- Estrela Base (Cinza) -->
+                    <svg viewBox="0 0 24 24" class="w-6 h-6 text-[#2c3440] fill-current pointer-events-none">
+                        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                    </svg>
+
+                    <!-- Preenchimento Ativo (Cheio ou Metade) -->
+                    ${(isFull || isHalf) ? `
+                    <svg viewBox="0 0 24 24" style="color: ${activeColor}; ${isHalf ? 'clip-path: inset(0 50% 0 0);' : ''}" class="w-6 h-6 fill-current absolute inset-0 m-auto pointer-events-none">
+                        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                    </svg>` : ''}
+
+                    <!-- Áreas clicáveis (esquerda = meia estrela, direita = estrela inteira) -->
+                    <div onclick="setRating('${stateKey}', ${halfVal})" title="${halfVal} estrelas" class="absolute inset-y-0 left-0 w-1/2 z-10"></div>
+                    <div onclick="setRating('${stateKey}', ${fullVal})" title="${fullVal} estrelas" class="absolute inset-y-0 right-0 w-1/2 z-10"></div>
+                </div>`;
+            }
+
+            container.innerHTML = html;
+        }
+
+        function setRating(stateKey, value) {
+            formState[stateKey] = value;
+            if (stateKey === 'generalRating') {
+                document.getElementById('generalRatingDisplay').textContent = value.toFixed(1);
+                renderStarSelector('generalStarSelector', 'generalRating', '#ff8000');
+            } else {
+                document.getElementById('genreRatingDisplay').textContent = value.toFixed(1);
+                renderStarSelector('genreStarSelector', 'genreRating', '#00e054');
+            }
+        }
+
+        // ==================== MODAL DE FORMULÁRIO (CRIAR / EDITAR) ====================
+        function openFormModal(movieToEdit = null) {
+            const modal = document.getElementById('formModal');
+            document.getElementById('reviewForm').reset();
+
+            if (movieToEdit) {
+                document.getElementById('formModalTitle').innerHTML = `<i data-lucide="edit-3" class="w-5 h-5 text-cine-blue"></i><span>Editar Avaliação</span>`;
+                document.getElementById('movieId').value = movieToEdit.id;
+                document.getElementById('movieReviewer').value = movieToEdit.reviewer || lastReviewerName || '';
+                document.getElementById('movieTitle').value = movieToEdit.title;
+                document.getElementById('movieYear').value = movieToEdit.year || '';
+                document.getElementById('movieGenre').value = movieToEdit.genre;
+                document.getElementById('movieReview').value = movieToEdit.review || '';
+                document.getElementById('movieDate').value = movieToEdit.watchedDate || '';
+
+                formState.posterData = movieToEdit.poster || '';
+                if (movieToEdit.poster && !movieToEdit.poster.startsWith('data:')) {
+                    document.getElementById('moviePosterUrl').value = movieToEdit.poster;
+                }
+
+                formState.isFavorite = !!movieToEdit.isFavorite;
+                setRating('generalRating', Number(movieToEdit.generalRating));
+                setRating('genreRating', Number(movieToEdit.genreRating));
+            } else {
+                document.getElementById('formModalTitle').innerHTML = `<i data-lucide="film" class="w-5 h-5 text-cine-green"></i><span>Avaliar Filme</span>`;
+                document.getElementById('movieId').value = '';
+                document.getElementById('movieReviewer').value = lastReviewerName || '';
+                document.getElementById('movieYear').value = new Date().getFullYear();
+                document.getElementById('movieDate').value = new Date().toISOString().split('T')[0];
+
+                formState.posterData = '';
+                formState.isFavorite = false;
+                setRating('generalRating', 3.5);
+                setRating('genreRating', 4.0);
+            }
+
+            updateFavoriteButtonUI();
+            updatePosterPreview();
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeFormModal() {
+            document.getElementById('formModal').classList.add('hidden');
+        }
+
+        function toggleFormFavorite() {
+            formState.isFavorite = !formState.isFavorite;
+            updateFavoriteButtonUI();
+        }
+
+        function updateFavoriteButtonUI() {
+            const btn = document.getElementById('favoriteToggleBtn');
+            const icon = document.getElementById('favoriteHeartIcon');
+            const label = document.getElementById('favoriteLabel');
+
+            if (formState.isFavorite) {
+                btn.classList.add('border-pink-500/60', 'bg-pink-500/10');
+                icon.classList.remove('text-cine-muted');
+                icon.classList.add('text-pink-500', 'fill-current');
+                label.classList.remove('text-cine-muted');
+                label.classList.add('text-pink-400');
+            } else {
+                btn.classList.remove('border-pink-500/60', 'bg-pink-500/10');
+                icon.classList.add('text-cine-muted');
+                icon.classList.remove('text-pink-500', 'fill-current');
+                label.classList.add('text-cine-muted');
+                label.classList.remove('text-pink-400');
+            }
+        }
+
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const maxW = 360;
+                    const scale = Math.min(1, maxW / img.width);
+                    canvas.width = img.width * scale;
+                    canvas.height = img.height * scale;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    formState.posterData = canvas.toDataURL('image/jpeg', 0.72);
+                    document.getElementById('moviePosterUrl').value = '';
+                    updatePosterPreview();
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function handleUrlInput() {
+            formState.posterData = document.getElementById('moviePosterUrl').value.trim();
+            updatePosterPreview();
+        }
+
+        function updatePosterPreview() {
+            const img = document.getElementById('posterPreview');
+            const placeholder = document.getElementById('posterPlaceholder');
+            const title = document.getElementById('movieTitle').value.trim();
+
+            document.getElementById('placeholderTitle').textContent = title || 'Pôster do Filme';
+
+            if (formState.posterData) {
+                img.src = formState.posterData;
+                img.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                img.onerror = () => {
+                    img.classList.add('hidden');
+                    placeholder.classList.remove('hidden');
+                };
+            } else {
+                img.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+            }
+        }
+
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+
+            const id = document.getElementById('movieId').value;
+            const reviewer = document.getElementById('movieReviewer').value.trim();
+            const title = document.getElementById('movieTitle').value.trim();
+            if (!title || !reviewer) return;
+
+            const existingIndex = id ? movies.findIndex(m => m.id === id) : -1;
+            const movieId = id || ('mov-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6));
+
+            const movieObj = {
+                id: movieId,
+                reviewer: reviewer,
+                title: title,
+                year: document.getElementById('movieYear').value ? Number(document.getElementById('movieYear').value) : null,
+                genre: document.getElementById('movieGenre').value,
+                poster: formState.posterData,
+                generalRating: formState.generalRating,
+                genreRating: formState.genreRating,
+                review: document.getElementById('movieReview').value.trim(),
+                watchedDate: document.getElementById('movieDate').value,
+                isFavorite: formState.isFavorite,
+                createdAt: existingIndex >= 0 ? (movies[existingIndex].createdAt || Date.now()) : Date.now(),
+                updatedAt: Date.now()
+            };
+
+            saveLastReviewerName(reviewer);
+
+            if (isCloudActive && db) {
+                const submitBtn = document.getElementById('submitReviewBtn');
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = `<span>Salvando...</span>`;
+                try {
+                    await setDoc(doc(getMoviesCollectionRef(), movieId), movieObj);
+                    showToast(existingIndex >= 0 ? 'Avaliação atualizada na nuvem!' : 'Filme salvo na nuvem!');
+                    closeFormModal();
+                } catch (err) {
+                    console.error('Erro ao salvar no Firestore:', err);
+                    showToast('Erro ao salvar na nuvem. Verifique as permissões do Firestore.', true);
+                } finally {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = `<span>Salvar Avaliação</span>`;
+                }
+            } else {
+                if (existingIndex >= 0) {
+                    movies[existingIndex] = movieObj;
+                } else {
+                    movies.unshift(movieObj);
+                }
+
+                if (saveMoviesToLocalCache()) {
+                    onMoviesUpdated();
+                    showToast(existingIndex >= 0 ? 'Avaliação atualizada!' : 'Filme salvo localmente!');
+                    closeFormModal();
+                }
+            }
+        }
+
+        // ==================== MODAL DE DETALHES ====================
+        function openDetailModal(id) {
+            const movie = movies.find(m => m.id === id);
+            if (!movie) return;
+
+            const diff = (movie.genreRating - movie.generalRating).toFixed(1);
+            const diffNum = parseFloat(diff);
+            let analysisText = 'Equilíbrio entre execução técnica e proposta do gênero.';
+            if (diffNum >= 1.0) analysisText = `Destaque absoluto dentro de ${movie.genre} (+${diff} acima da nota geral).`;
+            else if (diffNum <= -1.0) analysisText = `Obra mais autoral/atípica para os padrões de ${movie.genre} (${diff}).`;
+
+            const dateFormatted = movie.watchedDate
+                ? new Date(movie.watchedDate + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })
+                : 'Data não informada';
+
+            const reviewerName = (movie.reviewer && movie.reviewer.trim()) ? movie.reviewer.trim() : 'Anônimo';
+            const initials = getInitials(reviewerName);
+
+            const content = document.getElementById('detailContent');
+            content.innerHTML = `
+                <div class="relative">
+                    <!-- Botão Fechar -->
+                    <button onclick="closeDetailModal()" class="absolute top-4 right-4 z-10 p-2 rounded-full bg-black/60 hover:bg-black text-white transition">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+
+                    <div class="p-5 sm:p-7 flex flex-col sm:flex-row gap-6">
+                        <!-- Pôster -->
+                        <div class="w-40 sm:w-48 mx-auto sm:mx-0 flex-shrink-0 poster-aspect rounded-xl overflow-hidden bg-cine-bg border border-cine-border shadow-xl">
+                            ${movie.poster
+                                ? `<img src="${escapeHtml(movie.poster)}" alt="${escapeHtml(movie.title)}" class="w-full h-full object-cover">`
+                                : `<div class="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#252c35] to-[#14181c]">
+                                       <i data-lucide="film" class="w-10 h-10 text-cine-muted mb-2"></i>
+                                       <span class="text-xs font-bold text-cine-text">${escapeHtml(movie.title)}</span>
+                                   </div>`
+                            }
+                        </div>
+
+                        <!-- Detalhes -->
+                        <div class="flex-1 flex flex-col justify-between space-y-4">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2 mb-2">
+                                    <span class="px-2.5 py-0.5 rounded-md bg-cine-green/15 text-cine-green text-xs font-bold">
+                                        ${escapeHtml(movie.genre)}
+                                    </span>
+                                    ${movie.year ? `<span class="text-xs font-medium text-cine-muted">${movie.year}</span>` : ''}
+                                    ${movie.isFavorite ? `<span class="inline-flex items-center gap-1 text-xs font-semibold text-pink-400"><i data-lucide="heart" class="w-3.5 h-3.5 fill-current"></i> Favorito</span>` : ''}
+                                </div>
+
+                                <h2 class="font-display font-extrabold text-2xl text-white leading-tight">
+                                    ${escapeHtml(movie.title)}
+                                </h2>
+
+                                <!-- Destaque do Avaliador + Data -->
+                                <div class="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-cine-muted">
+                                    <div class="inline-flex items-center gap-2 bg-cine-bg border border-cine-border px-2.5 py-1 rounded-full">
+                                        <span class="w-5 h-5 rounded-full bg-cine-blue/20 border border-cine-blue/40 text-cine-blue text-[10px] font-extrabold flex items-center justify-center">
+                                            ${escapeHtml(initials)}
+                                        </span>
+                                        <span>Avaliado por <strong class="text-white">${escapeHtml(reviewerName)}</strong></span>
+                                    </div>
+                                    <span class="flex items-center gap-1.5">
+                                        <i data-lucide="calendar" class="w-3.5 h-3.5"></i> ${dateFormatted}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Bloco das Duas Notas -->
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="bg-cine-bg border border-cine-border rounded-xl p-3">
+                                    <span class="text-[10px] uppercase tracking-wider font-bold text-cine-orange block">Nota Geral</span>
+                                    <div class="flex items-center gap-1.5 mt-1">
+                                        <span class="text-2xl font-display font-extrabold text-white">${Number(movie.generalRating).toFixed(1)}</span>
+                                        <span class="text-xs text-cine-muted">/ 5.0</span>
+                                    </div>
+                                    <div class="mt-1 flex text-cine-orange">${renderStaticStars(movie.generalRating)}</div>
+                                </div>
+
+                                <div class="bg-cine-bg border border-cine-border rounded-xl p-3">
+                                    <span class="text-[10px] uppercase tracking-wider font-bold text-cine-green block">Nota no Gênero</span>
+                                    <div class="flex items-center gap-1.5 mt-1">
+                                        <span class="text-2xl font-display font-extrabold text-white">${Number(movie.genreRating).toFixed(1)}</span>
+                                        <span class="text-xs text-cine-muted">/ 5.0</span>
+                                    </div>
+                                    <div class="mt-1 flex text-cine-green">${renderStaticStars(movie.genreRating)}</div>
+                                </div>
+                            </div>
+
+                            <p class="text-xs text-cine-muted bg-cine-bg/60 px-3 py-2 rounded-lg border border-cine-border/60">
+                                💡 ${analysisText}
+                            </p>
+
+                            <!-- Crítica -->
+                            <div>
+                                <h4 class="text-xs font-bold uppercase tracking-wider text-cine-muted mb-1.5">Crítica</h4>
+                                <p class="text-sm text-cine-text leading-relaxed whitespace-pre-line bg-cine-bg/40 p-3.5 rounded-xl border border-cine-border/50 max-h-40 overflow-y-auto">
+                                    ${movie.review ? escapeHtml(movie.review) : '<span class="italic text-cine-muted">Nenhuma crítica escrita para este filme.</span>'}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Barra de Ações (Editar / Excluir com confirmação integrada) -->
+                    <div id="detailActionBar" class="px-5 sm:px-7 py-4 bg-[#191e24] border-t border-cine-border flex items-center justify-between gap-3">
+                        <button type="button" onclick="promptDeleteMovie()" class="px-3.5 py-2 rounded-lg text-red-400 hover:bg-red-500/10 text-xs font-semibold flex items-center gap-1.5 transition">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i> Excluir Avaliação
+                        </button>
+                        <button type="button" onclick="editFromDetail('${movie.id}')" class="px-4 py-2 rounded-lg bg-cine-surface hover:bg-cine-surfaceHover border border-cine-border text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                            <i data-lucide="edit-3" class="w-4 h-4 text-cine-blue"></i> Editar Avaliação
+                        </button>
+                    </div>
+                    <div id="detailDeleteConfirmBar" class="hidden px-5 sm:px-7 py-4 bg-red-950/40 border-t border-red-500/30 flex flex-wrap items-center justify-between gap-3">
+                        <span class="text-xs font-medium text-red-200">Tem certeza que deseja excluir esta avaliação?</span>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="cancelDeleteMovie()" class="px-3 py-1.5 rounded-lg bg-cine-surface hover:bg-cine-surfaceHover text-xs font-medium text-cine-text transition">
+                                Cancelar
+                            </button>
+                            <button type="button" onclick="confirmDeleteMovie('${movie.id}')" class="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition">
+                                Sim, excluir
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('detailModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeDetailModal() {
+            document.getElementById('detailModal').classList.add('hidden');
+        }
+
+        function editFromDetail(id) {
+            const movie = movies.find(m => m.id === id);
+            closeDetailModal();
+            if (movie) openFormModal(movie);
+        }
+
+        function promptDeleteMovie() {
+            const actionBar = document.getElementById('detailActionBar');
+            const confirmBar = document.getElementById('detailDeleteConfirmBar');
+            if (actionBar && confirmBar) {
+                actionBar.classList.add('hidden');
+                confirmBar.classList.remove('hidden');
+            }
+        }
+
+        function cancelDeleteMovie() {
+            const actionBar = document.getElementById('detailActionBar');
+            const confirmBar = document.getElementById('detailDeleteConfirmBar');
+            if (actionBar && confirmBar) {
+                confirmBar.classList.add('hidden');
+                actionBar.classList.remove('hidden');
+            }
+        }
+
+        async function confirmDeleteMovie(id) {
+            if (isCloudActive && db) {
+                try {
+                    await deleteDoc(doc(getMoviesCollectionRef(), id));
+                    closeDetailModal();
+                    showToast('Avaliação excluída da nuvem.');
+                } catch (err) {
+                    console.error('Erro ao excluir do Firestore:', err);
+                    showToast('Erro ao excluir da nuvem.', true);
+                }
+            } else {
+                movies = movies.filter(m => m.id !== id);
+                saveMoviesToLocalCache();
+                onMoviesUpdated();
+                closeDetailModal();
+                showToast('Avaliação excluída.');
+            }
+        }
+
+        // Renderiza ícones de estrelas estáticas para o modal de detalhes
+        function renderStaticStars(rating) {
+            let stars = '';
+            for (let i = 1; i <= 5; i++) {
+                if (rating >= i) {
+                    stars += `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5 fill-current"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>`;
+                } else if (rating >= i - 0.5) {
+                    stars += `<span class="relative inline-block w-3.5 h-3.5">
+                        <svg viewBox="0 0 24 24" class="w-3.5 h-3.5 text-[#2c3440] fill-current"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                        <svg viewBox="0 0 24 24" style="clip-path: inset(0 50% 0 0);" class="w-3.5 h-3.5 fill-current absolute inset-0"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                    </span>`;
+                } else {
+                    stars += `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5 text-[#2c3440] fill-current"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>`;
+                }
+            }
+            return stars;
+        }
+
+        // ==================== GERENCIAMENTO DE DADOS (JSON) ====================
+        function toggleDataMenu() {
+            document.getElementById('dataDropdown').classList.toggle('hidden');
+        }
+
+        function exportData() {
+            const dataStr = JSON.stringify(movies, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `cinecritique-backup-${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            document.getElementById('dataDropdown').classList.add('hidden');
+            showToast('Backup exportado em JSON!');
+        }
+
+        async function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (Array.isArray(imported)) {
+                        const existingMap = new Map(movies.map(m => [m.id, m]));
+                        const normalizedList = [];
+
+                        imported.forEach((item, idx) => {
+                            const docId = item.id || ('imp-' + Date.now() + '-' + idx);
+                            const norm = {
+                                id: docId,
+                                reviewer: item.reviewer || 'Importado',
+                                title: item.title || 'Sem título',
+                                year: item.year || null,
+                                genre: item.genre || 'Drama',
+                                poster: item.poster || '',
+                                generalRating: Number(item.generalRating) || 0,
+                                genreRating: Number(item.genreRating) || 0,
+                                review: item.review || '',
+                                watchedDate: item.watchedDate || '',
+                                isFavorite: !!item.isFavorite,
+                                createdAt: item.createdAt || (Date.now() - idx * 100)
+                            };
+                            existingMap.set(docId, norm);
+                            normalizedList.push(norm);
+                        });
+
+                        if (isCloudActive && db) {
+                            for (const item of normalizedList) {
+                                await setDoc(doc(getMoviesCollectionRef(), item.id), item);
+                            }
+                            showToast(`${normalizedList.length} filmes sincronizados na nuvem!`);
+                        } else {
+                            movies = Array.from(existingMap.values());
+                            if (saveMoviesToLocalCache()) {
+                                onMoviesUpdated();
+                                showToast(`${normalizedList.length} filmes importados!`);
+                            }
+                        }
+                    } else {
+                        showToast('Arquivo JSON inválido.', true);
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showToast('Erro ao importar o arquivo JSON.', true);
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+            document.getElementById('dataDropdown').classList.add('hidden');
+        }
+
+        async function restoreExamples() {
+            document.getElementById('dataDropdown').classList.add('hidden');
+            const existingIds = new Set(movies.map(m => m.id));
+            if (isCloudActive && db) {
+                for (const ex of DEFAULT_MOVIES) {
+                    if (!existingIds.has(ex.id)) {
+                        await setDoc(doc(getMoviesCollectionRef(), ex.id), { ...ex });
+                    }
+                }
+                showToast('Exemplos restaurados na nuvem!');
+            } else {
+                DEFAULT_MOVIES.forEach(ex => {
+                    if (!existingIds.has(ex.id)) {
+                        movies.push({ ...ex });
+                    }
+                });
+                saveMoviesToLocalCache();
+                onMoviesUpdated();
+                showToast('Exemplos originais restaurados!');
+            }
+        }
+
+        function openFirebaseHelpModal() {
+            document.getElementById('firebaseHelpModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeFirebaseHelpModal() {
+            document.getElementById('firebaseHelpModal').classList.add('hidden');
+        }
+
+        // ==================== UTILITÁRIOS ====================
+        function getInitials(name) {
+            if (!name) return '?';
+            const parts = name.trim().split(/\s+/);
+            if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        let toastTimer;
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMsg').textContent = msg;
+
+            icon.className = `w-2.5 h-2.5 rounded-full ${isError ? 'bg-cine-orange' : 'bg-cine-green'}`;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // Expor funções necessárias para atributos onclick/oninput no HTML
+        window.resetFilters = resetFilters;
+        window.toggleDataMenu = toggleDataMenu;
+        window.exportData = exportData;
+        window.importData = importData;
+        window.restoreExamples = restoreExamples;
+        window.openFormModal = openFormModal;
+        window.closeFormModal = closeFormModal;
+        window.applyFilters = applyFilters;
+        window.toggleFavFilter = toggleFavFilter;
+        window.handleImageUpload = handleImageUpload;
+        window.updatePosterPreview = updatePosterPreview;
+        window.handleUrlInput = handleUrlInput;
+        window.toggleFormFavorite = toggleFormFavorite;
+        window.setRating = setRating;
+        window.handleFormSubmit = handleFormSubmit;
+        window.openDetailModal = openDetailModal;
+        window.closeDetailModal = closeDetailModal;
+        window.editFromDetail = editFromDetail;
+        window.promptDeleteMovie = promptDeleteMovie;
+        window.cancelDeleteMovie = cancelDeleteMovie;
+        window.confirmDeleteMovie = confirmDeleteMovie;
+        window.openFirebaseHelpModal = openFirebaseHelpModal;
+        window.closeFirebaseHelpModal = closeFirebaseHelpModal;
+
+        // Iniciar aplicação
+        document.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
