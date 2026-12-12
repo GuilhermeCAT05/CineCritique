@@ -471,6 +471,7 @@
     <!-- ==================== JAVASCRIPT (FIREBASE CLOUD + FALLBACK LOCAL) ==================== -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // =========================================================================
@@ -497,8 +498,10 @@
         let filterFavOnly = false;
         let lastReviewerName = '';
         let isCloudActive = false;
+        let isInternalEnv = false;
         let db = null;
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'cinecritique-shared';
+        let auth = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
 
         let formState = {
             generalRating: 3.5,
@@ -576,15 +579,18 @@
                 }
             } else if (state === 'error') {
                 dot.className = 'w-2 h-2 rounded-full bg-red-500';
-                text.textContent = customText || 'Erro na nuvem';
+                text.textContent = customText || 'Permissão Firestore';
                 text.className = 'hidden sm:inline text-red-400';
                 if (summary) {
-                    summary.innerHTML = `<strong class="text-red-400">● Falha ao conectar no Firebase:</strong> ${customText || 'Verifique se as regras do Firestore estão em Modo de Teste.'}`;
+                    summary.innerHTML = `<strong class="text-red-400">● Permissão negada no Firestore:</strong> No Console do Firebase, vá em <em>Firestore Database &gt; Regras</em>, troque para <code class="text-white">allow read, write: if true;</code> e clique em <strong>Publicar</strong>.`;
                 }
             }
         }
 
         function getMoviesCollectionRef() {
+            if (isInternalEnv) {
+                return collection(db, 'artifacts', appId, 'public', 'data', 'movies');
+            }
             return collection(db, 'movies');
         }
 
@@ -609,11 +615,13 @@
             if (typeof __firebase_config !== 'undefined' && __firebase_config) {
                 try {
                     activeConfig = JSON.parse(__firebase_config);
+                    isInternalEnv = true;
                 } catch (e) {
                     activeConfig = null;
                 }
             } else if (USER_FIREBASE_CONFIG.apiKey && USER_FIREBASE_CONFIG.apiKey !== "COLE_SUA_API_KEY_AQUI") {
                 activeConfig = USER_FIREBASE_CONFIG;
+                isInternalEnv = false;
             }
 
             if (activeConfig) {
@@ -627,9 +635,22 @@
         async function initCloudStorage(config) {
             try {
                 const app = initializeApp(config);
+                auth = getAuth(app);
                 db = getFirestore(app);
 
-                // Escuta em tempo real todas as avaliações compartilhadas diretamente no Firestore
+                // Tenta autenticar (obrigatório no ambiente interno; opcional no projeto externo)
+                try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (authErr) {
+                    if (isInternalEnv) throw authErr;
+                    console.warn('Login anônimo não ativado no projeto externo, tentando acesso direto ao Firestore.');
+                }
+
+                // Escuta em tempo real todas as avaliações compartilhadas
                 const colRef = getMoviesCollectionRef();
                 onSnapshot(colRef, async (snapshot) => {
                     isCloudActive = true;
@@ -648,17 +669,17 @@
                     saveMoviesToLocalCache();
                     onMoviesUpdated();
                 }, (error) => {
-                    console.error('Erro no Firestore onSnapshot:', error);
+                    console.warn('Aviso Firestore (permissão):', error.message);
                     isCloudActive = false;
-                    setSyncStatus('error', error.code || 'Permissão negada no Firestore');
+                    setSyncStatus('error', 'Permissão Firestore');
                     loadFromLocalStorage();
                     onMoviesUpdated();
                 });
 
             } catch (err) {
-                console.error('Erro ao inicializar Firebase:', err);
+                console.warn('Aviso ao inicializar Firebase:', err.message);
                 isCloudActive = false;
-                setSyncStatus('error', err.message || 'Erro na nuvem');
+                setSyncStatus('error', 'Erro na nuvem');
                 loadFromLocalStorage();
                 onMoviesUpdated();
             }
